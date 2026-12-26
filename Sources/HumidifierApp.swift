@@ -10,19 +10,64 @@ struct HumidifierCtrlApp: App {
     }
 }
 
+private func decodeFlexibleDouble(
+    from container: KeyedDecodingContainer<FlexCodingKey>,
+    key: FlexCodingKey
+) -> Double? {
+    if let d = try? container.decodeIfPresent(Double.self, forKey: key), d.isFinite {
+        return d
+    }
+    if let s = try? container.decodeIfPresent(String.self, forKey: key),
+       let d = Double(s.trimmingCharacters(in: .whitespacesAndNewlines)),
+       d.isFinite {
+        return d
+    }
+    return nil
+}
+
+private enum FlexCodingKey: String, CodingKey {
+    case value
+    case state
+}
+
 struct SensorResponse: Decodable {
     let value: Double?
     let state: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: FlexCodingKey.self)
+        self.state = try container.decodeIfPresent(String.self, forKey: .state)
+        self.value = decodeFlexibleDouble(from: container, key: .value)
+    }
 }
 
 struct SwitchResponse: Decodable {
     let value: Bool?
     let state: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: FlexCodingKey.self)
+        self.state = try container.decodeIfPresent(String.self, forKey: .state)
+        if let b = try? container.decodeIfPresent(Bool.self, forKey: .value) {
+            self.value = b
+        } else if let s = try? container.decodeIfPresent(String.self, forKey: .value) {
+            self.value = (s.uppercased() == "ON" || s.lowercased() == "true" || s == "1")
+        } else {
+            self.value = nil
+        }
+    }
 }
 
 struct NumberResponse: Decodable {
     let value: Double?
     let state: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: FlexCodingKey.self)
+        self.state = try container.decodeIfPresent(String.self, forKey: .state)
+        self.value = decodeFlexibleDouble(from: container, key: .value)
+            ?? decodeFlexibleDouble(from: container, key: .state)
+    }
 }
 
 @MainActor
