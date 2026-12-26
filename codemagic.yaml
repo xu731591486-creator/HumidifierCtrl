@@ -1,0 +1,49 @@
+workflows:
+  trollstore-ipa:
+    name: Build HumidifierCtrl IPA (TrollStore)
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen and ldid
+        script: |
+          set -eo pipefail
+          brew install xcodegen ldid
+
+      - name: Generate Xcode project
+        script: |
+          set -eo pipefail
+          xcodegen generate
+
+      - name: Build unsigned .app
+        script: |
+          set -eo pipefail
+          xcodebuild \
+            -project HumidifierCtrl.xcodeproj \
+            -scheme HumidifierCtrl \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            clean build
+
+      - name: Package TrollStore .ipa
+        script: |
+          set -eo pipefail
+          APP_PATH="build/Build/Products/Release-iphoneos/HumidifierCtrl.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Error: $APP_PATH not found!"
+            exit 1
+          fi
+          rm -rf Payload HumidifierCtrl.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          ldid -S "Payload/HumidifierCtrl.app/HumidifierCtrl"
+          zip -qr9 HumidifierCtrl.ipa Payload
+    artifacts:
+      - HumidifierCtrl.ipa

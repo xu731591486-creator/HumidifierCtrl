@@ -81,7 +81,7 @@ private enum EntityID {
 
 @MainActor
 final class HumidifierViewModel: ObservableObject {
-    @AppStorage("deviceHost") var deviceHost: String = "humidifier-ctrl.local"
+    @AppStorage("deviceHost") var deviceHost: String = "192.168.1.222"
 
     @Published var temperature: Double?
     @Published var humidity: Double?
@@ -383,9 +383,9 @@ struct ContentView: View {
                     Form {
                         Section(
                             header: Text("设备局域网地址"),
-                            footer: Text("默认填写 humidifier-ctrl.local，也可直接填写路由器分配的局域网地址（例如 192.168.1.14）。")
+                            footer: Text("默认填写 192.168.1.222（固定静态 IP），也可填写 humidifier-ctrl.local。")
                         ) {
-                            TextField("humidifier-ctrl.local", text: $draftHost)
+                            TextField("192.168.1.222", text: $draftHost)
                                 .keyboardType(.URL)
                                 .textInputAutocapitalization(.never)
                                 .autocorrectionDisabled()
@@ -399,7 +399,7 @@ struct ContentView: View {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("保存") {
                                 let cleaned = draftHost.trimmingCharacters(in: .whitespacesAndNewlines)
-                                vm.deviceHost = cleaned.isEmpty ? "humidifier-ctrl.local" : cleaned
+                                vm.deviceHost = cleaned.isEmpty ? "192.168.1.222" : cleaned
                                 showSettings = false
                                 Task { await vm.refresh() }
                             }
