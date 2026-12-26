@@ -1,0 +1,8 @@
+.DS_Store
+build/
+Payload/
+*.xcodeproj/
+*.ipa
+.venv/
+firmware/.esphome/
+firmware/secrets.yaml
