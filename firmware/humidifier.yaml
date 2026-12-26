@@ -1,6 +1,6 @@
 esphome:
   name: humidifier-ctrl
-  friendly_name: "Humidifier"
+  friendly_name: "智能加湿器"
   on_boot:
     priority: -100
     then:
@@ -94,7 +94,7 @@ switch:
       # 注意：常见光耦继电器模块若为“低电平触发”，请将 inverted 改为 true
       inverted: false
     id: relay_switch
-    name: "power"
+    name: "加湿器电源"
     restore_mode: ALWAYS_OFF
     on_turn_on:
       - lambda: |-
@@ -111,7 +111,7 @@ switch:
 
   - platform: template
     id: auto_mode
-    name: "auto_mode"
+    name: "自动恒湿模式"
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
     on_turn_on:
@@ -120,7 +120,8 @@ switch:
 number:
   - platform: template
     id: hum_low
-    name: "hum_low"
+    name: "开启湿度下限"
+    unit_of_measurement: "%"
     min_value: 20
     max_value: 75
     step: 1
@@ -132,7 +133,8 @@ number:
 
   - platform: template
     id: hum_high
-    name: "hum_high"
+    name: "关闭湿度上限"
+    unit_of_measurement: "%"
     min_value: 25
     max_value: 85
     step: 1
@@ -147,9 +149,9 @@ sensor:
     address: 0x44
     update_interval: 10s
     temperature:
-      name: "temperature"
+      name: "室内温度"
     humidity:
-      name: "humidity"
+      name: "室内湿度"
       id: room_humidity
       on_value:
         then:

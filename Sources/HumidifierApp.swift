@@ -70,6 +70,15 @@ struct NumberResponse: Decodable {
     }
 }
 
+private enum EntityID {
+    static let power = "加湿器电源"
+    static let autoMode = "自动恒湿模式"
+    static let humLow = "开启湿度下限"
+    static let humHigh = "关闭湿度上限"
+    static let temperature = "室内温度"
+    static let humidity = "室内湿度"
+}
+
 @MainActor
 final class HumidifierViewModel: ObservableObject {
     @AppStorage("deviceHost") var deviceHost: String = "humidifier-ctrl.local"
@@ -134,17 +143,17 @@ final class HumidifierViewModel: ObservableObject {
 
         do {
             // 分批请求，复用连接，避免同时向 ESP32 发起 6 条 TCP 连接导致超时重置
-            async let pwr: SwitchResponse = fetch("/switch/power")
-            async let auto: SwitchResponse = fetch("/switch/auto_mode")
+            async let pwr: SwitchResponse = fetch("/switch/\(EntityID.power)")
+            async let auto: SwitchResponse = fetch("/switch/\(EntityID.autoMode)")
             let (p, a) = try await (pwr, auto)
 
-            async let low: NumberResponse = fetch("/number/hum_low")
-            async let high: NumberResponse = fetch("/number/hum_high")
+            async let low: NumberResponse = fetch("/number/\(EntityID.humLow)")
+            async let high: NumberResponse = fetch("/number/\(EntityID.humHigh)")
             let (l, hi) = try await (low, high)
 
-            // 温湿度传感器容错：即使 SHT3x 暂未接好，仍允许在线查看与控制开关
-            async let temp: SensorResponse? = try? fetch("/sensor/temperature")
-            async let hum: SensorResponse? = try? fetch("/sensor/humidity")
+            // 温湿度传感器容错：即使传感器暂未接好，仍允许在线查看与控制开关
+            async let temp: SensorResponse? = try? fetch("/sensor/\(EntityID.temperature)")
+            async let hum: SensorResponse? = try? fetch("/sensor/\(EntityID.humidity)")
             let (t, h) = await (temp, hum)
 
             isPowerOn = p.value ?? (p.state?.uppercased() == "ON")
@@ -168,7 +177,7 @@ final class HumidifierViewModel: ObservableObject {
             }
 
             if humidity == nil || temperature == nil {
-                sensorWarning = "温湿度传感器未就绪，请检查 SHT3x 接线与供电"
+                sensorWarning = "温湿度传感器未就绪，请检查传感器接线与供电"
             } else {
                 sensorWarning = nil
             }
@@ -188,12 +197,12 @@ final class HumidifierViewModel: ObservableObject {
         let previousPower = isPowerOn
         let previousAuto = isAutoMode
 
-        if entity == "power" {
+        if entity == EntityID.power {
             isPowerOn = on
             if isAutoMode {
                 isAutoMode = false
             }
-        } else if entity == "auto_mode" {
+        } else if entity == EntityID.autoMode {
             isAutoMode = on
         }
 
@@ -240,12 +249,12 @@ final class HumidifierViewModel: ObservableObject {
 
         do {
             if updateBoth {
-                try await setNumber("hum_low", value: targetLow)
-                try await setNumber("hum_high", value: targetHigh)
+                try await setNumber(EntityID.humLow, value: targetLow)
+                try await setNumber(EntityID.humHigh, value: targetHigh)
             } else if changedLow {
-                try await setNumber("hum_low", value: targetLow)
+                try await setNumber(EntityID.humLow, value: targetLow)
             } else {
-                try await setNumber("hum_high", value: targetHigh)
+                try await setNumber(EntityID.humHigh, value: targetHigh)
             }
             isOnline = true
             errorMessage = nil
@@ -373,8 +382,8 @@ struct ContentView: View {
                 NavigationView {
                     Form {
                         Section(
-                            header: Text("ESP32 局域网地址"),
-                            footer: Text("默认填写 humidifier-ctrl.local，也可直接填写路由器分配的局域网 IP（例如 192.168.1.50）。")
+                            header: Text("设备局域网地址"),
+                            footer: Text("默认填写 humidifier-ctrl.local，也可直接填写路由器分配的局域网地址（例如 192.168.1.14）。")
                         ) {
                             TextField("humidifier-ctrl.local", text: $draftHost)
                                 .keyboardType(.URL)
@@ -464,7 +473,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             Toggle(isOn: Binding(
                 get: { vm.isPowerOn },
-                set: { val in Task { await vm.setSwitch("power", on: val) } }
+                set: { val in Task { await vm.setSwitch(EntityID.power, on: val) } }
             )) {
                 Label("加湿器电源", systemImage: "power")
             }
@@ -475,7 +484,7 @@ struct ContentView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Toggle(isOn: Binding(
                     get: { vm.isAutoMode },
-                    set: { val in Task { await vm.setSwitch("auto_mode", on: val) } }
+                    set: { val in Task { await vm.setSwitch(EntityID.autoMode, on: val) } }
                 )) {
                     Label("自动恒湿模式", systemImage: "humidity")
                 }
