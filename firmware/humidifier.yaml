@@ -34,9 +34,54 @@ wifi:
 
 captive_portal:
 
+# 局域网直连（在家用）
 web_server:
   port: 80
   version: 3
+
+# 巴法云免费 MQTT（出门 4G/5G 远程用）
+mqtt:
+  id: mqtt_client
+  broker: bemfa.com
+  port: 9501
+  client_id: !secret bemfa_uid
+  keepalive: 60s
+  reboot_timeout: 0s
+  topic_prefix: null
+  log_topic: null
+  discovery: false
+  birth_message:
+  will_message:
+  on_connect:
+    - script.execute: publish_cloud_status
+  on_message:
+    - topic: humctrl001
+      then:
+        - lambda: |-
+            if (x == "on") {
+              id(relay_switch).turn_on();
+            } else if (x == "off") {
+              id(relay_switch).turn_off();
+            } else if (x == "auto_on") {
+              id(auto_mode).turn_on();
+            } else if (x == "auto_off") {
+              id(auto_mode).turn_off();
+            } else if (x.rfind("low:", 0) == 0) {
+              float v = atof(x.substr(4).c_str());
+              if (v >= 20.0f && v <= 75.0f) {
+                auto call = id(hum_low).make_call();
+                call.set_value(v);
+                call.perform();
+              }
+            } else if (x.rfind("high:", 0) == 0) {
+              float v = atof(x.substr(5).c_str());
+              if (v >= 25.0f && v <= 85.0f) {
+                auto call = id(hum_high).make_call();
+                call.set_value(v);
+                call.perform();
+              }
+            }
+        - script.execute: publish_cloud_status
 
 globals:
   - id: boot_complete
@@ -87,16 +132,40 @@ script:
             id(auto_switching) = false;
           }
 
+  - id: publish_cloud_status
+    mode: restart
+    then:
+      - if:
+          condition:
+            mqtt.connected:
+          then:
+            - mqtt.publish:
+                topic: "humstat004/up"
+                qos: 0
+                payload: !lambda |-
+                  char buf[128];
+                  float t = (!id(room_temperature).has_state() || isnan(id(room_temperature).state)) ? -999.0f : id(room_temperature).state;
+                  float h = (!id(room_humidity).has_state() || isnan(id(room_humidity).state)) ? -999.0f : id(room_humidity).state;
+                  snprintf(buf, sizeof(buf),
+                    "{\"t\":%.1f,\"h\":%.1f,\"p\":%d,\"a\":%d,\"l\":%d,\"u\":%d}",
+                    t, h,
+                    id(relay_switch).state ? 1 : 0,
+                    id(auto_mode).state ? 1 : 0,
+                    (int)id(hum_low).state,
+                    (int)id(hum_high).state);
+                  return std::string(buf);
+
 interval:
   - interval: 30s
     then:
       - script.execute: eval_auto_humidity
+      - script.execute: publish_cloud_status
 
 switch:
   - platform: gpio
     pin:
       number: GPIO23
-      # 注意：常见光耦继电器模块若为“低电平触发”，请将 inverted 改为 true
+      # 注意：常见光耦继电器模块若为“低电平触发”，请将 inverted 改为 true（当前跳线在 H 侧用 false）
       inverted: false
     id: relay_switch
     name: "加湿器电源"
@@ -107,12 +176,14 @@ switch:
             ESP_LOGI("humidifier", "Manual power ON detected, disabling auto_mode.");
             id(auto_mode).turn_off();
           }
+      - script.execute: publish_cloud_status
     on_turn_off:
       - lambda: |-
           if (id(boot_complete) && !id(auto_switching) && id(auto_mode).state) {
             ESP_LOGI("humidifier", "Manual power OFF detected, disabling auto_mode.");
             id(auto_mode).turn_off();
           }
+      - script.execute: publish_cloud_status
 
   - platform: template
     id: auto_mode
@@ -121,6 +192,9 @@ switch:
     restore_mode: RESTORE_DEFAULT_ON
     on_turn_on:
       - script.execute: eval_auto_humidity
+      - script.execute: publish_cloud_status
+    on_turn_off:
+      - script.execute: publish_cloud_status
 
 number:
   - platform: template
@@ -135,6 +209,7 @@ number:
     restore_value: true
     on_value:
       - script.execute: eval_auto_humidity
+      - script.execute: publish_cloud_status
 
   - platform: template
     id: hum_high
@@ -148,6 +223,7 @@ number:
     restore_value: true
     on_value:
       - script.execute: eval_auto_humidity
+      - script.execute: publish_cloud_status
 
 sensor:
   - platform: sht3xd
@@ -155,9 +231,11 @@ sensor:
     update_interval: 10s
     temperature:
       name: "室内温度"
+      id: room_temperature
     humidity:
       name: "室内湿度"
       id: room_humidity
       on_value:
         then:
           - script.execute: eval_auto_humidity
+          - script.execute: publish_cloud_status
